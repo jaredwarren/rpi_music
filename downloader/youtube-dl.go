@@ -3,9 +3,11 @@ package downloader
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -99,7 +101,7 @@ func (d *YoutubeDLDownloader) DownloadVideo(ctx context.Context, videoID string,
 	return filename, video, nil
 }
 
-func (d *YoutubeDLDownloader) GetVideoFilename(ctx context.Context, videoID string, _ *slog.Logger) (string, error) {
+func (d *YoutubeDLDownloader) GetVideoFilename(ctx context.Context, videoID string, logger *slog.Logger) (string, error) {
 	cfg := d.config()
 	absRoot := absPath(cfg.songRoot())
 	cmd := cfg.newDownloadCmd([]string{
@@ -111,6 +113,22 @@ func (d *YoutubeDLDownloader) GetVideoFilename(ctx context.Context, videoID stri
 
 	out, err := cmd.ExecBContext(ctx, videoID)
 	if err != nil {
+		if logger != nil {
+			var exitErr *exec.ExitError
+			var stderrStr string
+			if errors.As(err, &exitErr) {
+				stderrStr = string(exitErr.Stderr)
+			}
+			c, args := cmd.GetCommand()
+			logger.Error("GetVideoFilename failed",
+				"videoID", videoID,
+				"command", c,
+				"args", append(args, videoID),
+				"err", err,
+				"stdout", string(out),
+				"stderr", stderrStr,
+			)
+		}
 		return "", fmt.Errorf("GetVideoFilename: %w", err)
 	}
 	path := strings.TrimSpace(strings.Trim(string(out), `"`))

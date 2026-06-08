@@ -2,14 +2,18 @@ allow_override: true
 beep: true
 host: :8000
 https: true
+force_docker: true
+docker_image: local/yt-dlp
 localtunnel:
     enabled: false
-log: level:1
+log:
+    level: info
+    format: console
 player:
     loop: false
     song_root: song_files
     thumb_root: thumb_files
-    volume: "100"
+    volume: 100
 restart: false
 rfid-enabled: true
 rfid:

@@ -61,7 +61,16 @@ $(GOLANGCI_LINT):
 
 # ── Raspberry Pi ─────────────────────────────────────────────────────────────
 
-.PHONY: pi-build pi-push pi-deploy pi-ensure-service pi-restart pi-logs pi-status pi-ssh
+.PHONY: pi-build pi-push pi-deploy pi-ensure-service pi-restart pi-logs pi-status pi-ssh pi-install-docker pi-build-docker-image
+
+## Install Docker on the Pi
+pi-install-docker:
+	ssh $(PI_HOST) "curl -fsSL https://get.docker.com -o get-docker.sh && sudo sh get-docker.sh && sudo usermod -aG docker pi && rm get-docker.sh"
+
+## Build local yt-dlp docker image on the Pi
+pi-build-docker-image:
+	rsync -av --progress Dockerfile $(PI_HOST):$(PI_DIR)/Dockerfile
+	ssh $(PI_HOST) "cd $(PI_DIR) && docker build -t local/yt-dlp ."
 
 ## Cross-compile for ARMv6 (Pi Zero / Pi 1)
 pi-build:

@@ -80,8 +80,8 @@ func (s *Server) downloadSong(ctx context.Context, rawURL string, force bool) (*
 	return &model.Song{
 		ID:        uuid.New().String(),
 		URL:       url,
-		Thumbnail: thumb,
-		FilePath:  filePath,
+		Thumbnail: normalizeAssetPath(thumb, s.thumbAssetRoot()),
+		FilePath:  normalizeAssetPath(filePath, s.songAssetRoot()),
 		Title:     video.Title,
 	}, nil
 }
@@ -133,6 +133,15 @@ func (s *Server) listSongsWithRFID() ([]*model.Song, error) {
 		return nil, fmt.Errorf("ListRFIDSongs|%w", err)
 	}
 	enrichSongsWithRFID(songs, rfidList)
+	for _, song := range songs {
+		normalizedFP := normalizeAssetPath(song.FilePath, s.songAssetRoot())
+		normalizedThumb := normalizeAssetPath(song.Thumbnail, s.thumbAssetRoot())
+		if normalizedFP != song.FilePath || normalizedThumb != song.Thumbnail {
+			song.FilePath = normalizedFP
+			song.Thumbnail = normalizedThumb
+			_ = s.db.UpdateSong(song)
+		}
+	}
 	sort.Slice(songs, func(i, j int) bool {
 		return songs[i].CreatedAt.After(songs[j].CreatedAt)
 	})

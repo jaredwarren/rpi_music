@@ -36,8 +36,10 @@ func New(ctx context.Context, cfg *config.Config, database Store, p *player.Play
 		l.Info("using 'ytdl' downloader")
 	} else {
 		dlCfg := &downloader.YoutubeDLConfig{
-			SongRoot:  cfg.Player.SongRoot,
-			ThumbRoot: cfg.Player.ThumbRoot,
+			SongRoot:    cfg.Player.SongRoot,
+			ThumbRoot:   cfg.Player.ThumbRoot,
+			ForceDocker: cfg.ForceDocker,
+			DockerImage: cfg.DockerImage,
 		}
 		ytdl := downloader.NewYoutubeDLDownloader(dlCfg)
 		if err := ytdl.EnsureAvailable(); err != nil {

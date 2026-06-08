@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -10,17 +11,19 @@ const (
 	defaultSongDir  = "song_files"
 	defaultThumbDir = "thumb_files"
 
-	dockerImage    = "jauderho/yt-dlp"
-	containerMount = "/downloads"
+	defaultDockerImage = "jauderho/yt-dlp"
+	containerMount     = "/downloads"
 )
 
 // YoutubeDLConfig configures the yt-dlp CLI downloader. All fields are optional;
 // empty values fall back to defaultSongDir / defaultThumbDir / DefaultYtDlpBinary.
 type YoutubeDLConfig struct {
-	SongRoot  string // output dir for audio
-	ThumbRoot string // output dir for thumbnails
-	Binary    string // yt-dlp executable name
-	useDocker bool   // set by EnsureYtDlpAvailable when native binary is absent but Docker is present
+	SongRoot    string // output dir for audio
+	ThumbRoot   string // output dir for thumbnails
+	Binary      string // yt-dlp executable name
+	DockerImage string // custom Docker image name (defaults to defaultDockerImage)
+	ForceDocker bool   // explicitly force using Docker even if native binary is present
+	useDocker   bool   // set by EnsureYtDlpAvailable when native binary is absent but Docker is present (or if ForceDocker is true)
 }
 
 func (c *YoutubeDLConfig) songRoot() string {
@@ -44,10 +47,17 @@ func (c *YoutubeDLConfig) binary() string {
 	return DefaultYtDlpBinary
 }
 
+func (c *YoutubeDLConfig) dockerImage() string {
+	if c != nil && c.DockerImage != "" {
+		return c.DockerImage
+	}
+	return defaultDockerImage
+}
+
 // BackendDescription returns a human-readable string describing which backend will be used.
 func (c *YoutubeDLConfig) BackendDescription() string {
 	if c != nil && c.useDocker {
-		return "docker (" + dockerImage + ")"
+		return "docker (" + c.dockerImage() + ")"
 	}
 	return c.binary()
 }
@@ -61,7 +71,7 @@ func (c *YoutubeDLConfig) newDownloadCmd(ytDlpArgs []string, absRoot string) *DL
 		return NewDLCommandFromArgs(c.binary(), ytDlpArgs)
 	}
 	translated := translateArg(ytDlpArgs, absRoot, containerMount)
-	args := append([]string{"run", "--rm", "-v", absRoot + ":" + containerMount, dockerImage}, translated...)
+	args := append([]string{"run", "--rm", "-v", absRoot + ":" + containerMount, c.dockerImage()}, translated...)
 	return NewDLCommandFromArgs("docker", args)
 }
 
@@ -71,7 +81,7 @@ func (c *YoutubeDLConfig) newMetaCmd(ytDlpArgs []string) *DLCommand {
 	if c == nil || !c.useDocker {
 		return NewDLCommandFromArgs(c.binary(), ytDlpArgs)
 	}
-	args := append([]string{"run", "--rm", dockerImage}, ytDlpArgs...)
+	args := append([]string{"run", "--rm", c.dockerImage()}, ytDlpArgs...)
 	return NewDLCommandFromArgs("docker", args)
 }
 
@@ -90,6 +100,13 @@ func (c *YoutubeDLConfig) translatePath(path, absRoot string) string {
 func EnsureYtDlpAvailable(cfg *YoutubeDLConfig) error {
 	if cfg == nil {
 		cfg = &YoutubeDLConfig{}
+	}
+	if cfg.ForceDocker {
+		if _, err := exec.LookPath("docker"); err != nil {
+			return fmt.Errorf("docker forced but docker executable not found in PATH: %w", err)
+		}
+		cfg.useDocker = true
+		return nil
 	}
 	if _, err := exec.LookPath(cfg.binary()); err == nil {
 		return nil

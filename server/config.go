@@ -38,6 +38,8 @@ func (s *Server) ConfigHandlerE(w http.ResponseWriter, r *http.Request) error {
 	s.cfg.Player.Loop = r.PostForm.Get("player.loop") == "on"
 	s.cfg.AllowOverride = r.PostForm.Get("allow_override") == "on"
 	s.cfg.Startup.Play = r.PostForm.Get("startup.play") == "on"
+	s.cfg.ForceDocker = r.PostForm.Get("force_docker") == "on"
+	s.cfg.DockerImage = r.PostForm.Get("docker_image")
 
 	if v := r.PostForm.Get("player.volume"); v != "" {
 		if vol, err := strconv.Atoi(v); err == nil {

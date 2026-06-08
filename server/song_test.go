@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jaredwarren/rpi_music/config"
 	"github.com/jaredwarren/rpi_music/db"
 	"github.com/jaredwarren/rpi_music/downloader"
 	"github.com/jaredwarren/rpi_music/log"
@@ -634,4 +635,31 @@ func initDB(t *testing.T) db.DBer {
 	d, err := db.NewSongDB("test.db")
 	require.NoError(t, err)
 	return d
+}
+
+func TestLogsHandler(t *testing.T) {
+	tmpDir := t.TempDir()
+	logFile := filepath.Join(tmpDir, "test.log")
+	require.NoError(t, os.WriteFile(logFile, []byte("some test logs"), 0o600))
+
+	s := &Server{
+		logger: log.NewNoOpLogger(),
+		cfg: &config.Config{
+			Log: config.LogConfig{
+				File: logFile,
+			},
+		},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/logs", nil)
+	w := httptest.NewRecorder()
+
+	s.Logs(w, req)
+
+	res := w.Result()
+	defer func() { require.NoError(t, res.Body.Close()) }()
+	assert.Equal(t, http.StatusOK, res.StatusCode)
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "some test logs", string(body))
 }

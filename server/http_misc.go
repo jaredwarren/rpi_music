@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"os"
+	"os/exec"
 )
 
 // render executes a template into a buffer then writes to w.
@@ -60,9 +61,36 @@ func (s *Server) Log(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Logs is intentionally removed — file-based log tailing is no longer supported.
+// Logs displays application log files, falling back to systemd journalctl or redirect files.
 func (s *Server) Logs(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, "log tailing not available", http.StatusNotImplemented)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+
+	// 1. Try reading from the configured log file
+	if s.cfg != nil && s.cfg.Log.File != "" {
+		data, err := os.ReadFile(s.cfg.Log.File)
+		if err == nil {
+			_, _ = w.Write(data)
+			return
+		}
+	}
+
+	// 2. Try falling back to journalctl if on Linux
+	cmd := exec.Command("journalctl", "-u", "pplayer", "-n", "200", "--no-pager")
+	if out, err := cmd.Output(); err == nil {
+		_, _ = w.Write(out)
+		return
+	}
+
+	// 3. Fallback: try reading the file from redirection (e.g. sample.log)
+	for _, fallbackFile := range []string{"/home/pi/sample.log", "sample.log"} {
+		if data, err := os.ReadFile(fallbackFile); err == nil {
+			_, _ = w.Write(data)
+			return
+		}
+	}
+
+	// 4. Ultimate fallback message
+	fmt.Fprintf(w, "No log file configured, journalctl is unavailable, and fallback sample.log was not found.\n")
 }
 
 // readDir lists non-directory entries in dir, returning an empty slice on error.

@@ -48,6 +48,8 @@ type Config struct {
 	Restart       bool              `yaml:"restart"`
 	AllowOverride bool              `yaml:"allow_override"`
 	Downloader    string            `yaml:"downloader"`
+	ForceDocker   bool              `yaml:"force_docker"`
+	DockerImage   string            `yaml:"docker_image"`
 	Player        PlayerConfig      `yaml:"player"`
 	RFID          RFIDConfig        `yaml:"rfid"`
 	Startup       StartupConfig     `yaml:"startup"`
@@ -183,6 +185,8 @@ func (c *Config) ToMap() map[string]any {
 		"restart":               c.Restart,
 		"allow_override":        c.AllowOverride,
 		"downloader":            c.Downloader,
+		"force_docker":          c.ForceDocker,
+		"docker_image":          c.DockerImage,
 		"player.song_root":      c.Player.SongRoot,
 		"player.thumb_root":     c.Player.ThumbRoot,
 		"player.volume":         c.Player.Volume,
