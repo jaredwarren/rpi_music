@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jaredwarren/rpi_music/db"
@@ -136,9 +137,21 @@ func (s *Server) listSongsWithRFID() ([]*model.Song, error) {
 	for _, song := range songs {
 		normalizedFP := normalizeAssetPath(song.FilePath, s.songAssetRoot())
 		normalizedThumb := normalizeAssetPath(song.Thumbnail, s.thumbAssetRoot())
+		changed := false
 		if normalizedFP != song.FilePath || normalizedThumb != song.Thumbnail {
 			song.FilePath = normalizedFP
 			song.Thumbnail = normalizedThumb
+			changed = true
+		}
+		if song.CreatedAt.IsZero() {
+			if !song.UpdatedAt.IsZero() {
+				song.CreatedAt = song.UpdatedAt
+			} else {
+				song.CreatedAt = time.Now()
+			}
+			changed = true
+		}
+		if changed {
 			_ = s.db.UpdateSong(song)
 		}
 	}

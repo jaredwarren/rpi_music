@@ -120,6 +120,9 @@ func (s *SongDB) UpdateSong(song *model.Song) error {
 	if song.ID == "" {
 		return fmt.Errorf("song ID required")
 	}
+	if song.CreatedAt.IsZero() {
+		song.CreatedAt = time.Now()
+	}
 	song.UpdatedAt = time.Now()
 
 	return s.db.Update(func(tx *bolt.Tx) error {

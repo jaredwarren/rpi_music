@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jaredwarren/rpi_music/config"
 	"github.com/jaredwarren/rpi_music/db"
@@ -635,6 +636,29 @@ func initDB(t *testing.T) db.DBer {
 	d, err := db.NewSongDB("test.db")
 	require.NoError(t, err)
 	return d
+}
+
+func TestListSongs_SelfHealZeroCreatedAt(t *testing.T) {
+	s := &Server{
+		db: &db.MockDB{
+			ListSongsResult: []*model.Song{
+				{
+					ID:        "song-1",
+					Title:     "Old Song",
+					CreatedAt: time.Time{},
+					UpdatedAt: time.Date(2026, 6, 8, 12, 0, 0, 0, time.UTC),
+				},
+			},
+		},
+		logger:     log.NewNoOpLogger(),
+		downloader: &downloader.MockDownloader{},
+	}
+
+	songs, err := s.listSongsWithRFID()
+	require.NoError(t, err)
+	require.Len(t, songs, 1)
+
+	assert.Equal(t, time.Date(2026, 6, 8, 12, 0, 0, 0, time.UTC), songs[0].CreatedAt)
 }
 
 func TestLogsHandler(t *testing.T) {
