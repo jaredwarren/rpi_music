@@ -1,6 +1,6 @@
 module github.com/jaredwarren/rpi_music
 
-go 1.25
+go 1.25.0
 
 require (
 	github.com/google/uuid v1.1.2
@@ -22,7 +22,7 @@ require (
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/kkdai/youtube/v2 v2.7.15
 	golang.org/x/sys v0.29.0 // indirect
-	golang.org/x/text v0.3.7 // indirect
+	golang.org/x/text v0.39.0 // indirect
 	periph.io/x/conn/v3 v3.7.0
 	periph.io/x/devices/v3 v3.7.1
 	periph.io/x/host/v3 v3.8.0
