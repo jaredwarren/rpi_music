@@ -90,7 +90,9 @@ func (s *Server) Logs(w http.ResponseWriter, _ *http.Request) {
 	}
 
 	// 4. Ultimate fallback message
-	fmt.Fprintf(w, "No log file configured, journalctl is unavailable, and fallback sample.log was not found.\n")
+	if _, err := fmt.Fprintf(w, "No log file configured, journalctl is unavailable, and fallback sample.log was not found.\n"); err != nil {
+		s.logger.Error("failed writing logs fallback response", "err", err)
+	}
 }
 
 // readDir lists non-directory entries in dir, returning an empty slice on error.
