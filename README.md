@@ -1,91 +1,201 @@
-# Raspberry Pi RFID Music Player
+# rpi_music
 
-## Setup instructions
-## 0. Setup Raspberry Pi
-Install Raspbian in headless mode.
+RFID-triggered music player for Raspberry Pi. Tap an NFC/RFID tag to play a song; manage the library and assignments from a local web UI.
 
-## 1. dependances
-<!-- `sudo apt install alsa-utils` maybe to control volume -->
-Install `ffmpeg` (required)
+Media is downloaded with **yt-dlp** (or an alternative downloader), stored on disk, and played with **ffplay** (FFmpeg). Song and tag data live in **BoltDB**.
 
-## 2. generate a self-signed SSL cert (optional)
-In order for NFC to work on Android a ssl/https cert is needed. Self-signed works, if you ignore the alert.
+## Features
 
-from - https://medium.com/rungo/secure-https-servers-in-go-a783008b36da
-`openssl req  -new  -newkey rsa:2048  -nodes  -keyout localhost.key  -out localhost.csr`
-`openssl  x509  -req  -days 365  -in localhost.csr  -signkey localhost.key  -out localhost.crt`
+- RFID/NFC tag → song playback on a Raspberry Pi
+- Web UI to browse tracks, assign tags, edit songs, and tweak settings
+- YouTube (and related) download via `yt-dlp` or an embedded Go downloader
+- Optional HTTPS for Android NFC handoff (self-signed cert is enough if you accept the browser warning)
+- systemd service and Makefile targets for deploy to a Pi over SSH
+- Optional [localtunnel](https://localtunnel.github.io/www/) exposure for remote access during development
 
-## 3. Setup systemd
-copy player.service to: `/lib/systemd/system/player.service`
+## Architecture
 
-----------------------------------------
+```
+main
+ ├── config      — YAML configuration
+ ├── db          — BoltDB song / RFID storage
+ ├── player      — ffplay subprocess lifecycle
+ ├── rfid        — SPI RFID reader (UID events)
+ ├── server      — HTTP UI and APIs
+ ├── downloader  — yt-dlp / Go YouTube client (+ Docker fallback)
+ ├── localtunnel — optional public tunnel
+ ├── log         — structured logging (slog)
+ └── model      — shared types
+```
 
-# TODO #
-- [ ] Connect to Bluetooth speaker!
-- [ ] see if possible to play without downloading as a backup
-- [ ] create system for assigning cards without phone
-- [ ] volume control!
-  - `amixer -D pulse sset Master 5%+`?
-- [ ] light or sound to show status
-  - `speaker-test -t sine -f 1000 -l 1`
-- [ ] clean/delete logs, view logs in ui
-- [ ] automate push build to pi, restart
-- [ ] add more to config page
-- [ ] Initialize/setup, what if starting from new pi
- 
-## Playlist
-- [ ] Playlist - create, edit, update local play list
-- [ ] Playlist - download from youtube
-- [ ] player queue, add mode to enqueue songs
- 
-## Case
-- [ ] add stl's to repo
-- [ ] add USB port to stl to allow power to speaker
- 
-## Nice to have
-- [ ] logs and stats
-  - add page to view logs/stats
-- [ ] Write url to card
-  - wouldn't need a db.
-- [ ] push notification to android
-  - push to see what's playing, etc.
-- [ ] see if I can control led on rfid, or add another led to rpi
-- [ ] remote media controls (WS?) (play, pause, volume +/-), but websockets don't work with self-signed certificates :(
- 
-## Player on phone
-- [ ] create player bar on all?
-- [ ] re-do ui to be more like yt-music app
+RFID events are handled in `main`: look up the tag in the DB, then play the linked song. On macOS, RFID is always disabled so the app can run as a UI/dev server without hardware.
 
-## Nit
-- [ ] add "downloader" config
-   - song/thumb locations
-- [ ] add icon to see which songs have a "real" rfid card
+## Requirements
 
+| Dependency | Purpose |
+| --- | --- |
+| Go 1.25+ | build and run |
+| [FFmpeg](https://ffmpeg.org/) (`ffplay`) | audio playback |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | default media download (or Docker image below) |
+| Raspberry Pi OS | production target (headless works fine) |
+| RFID reader (SPI, e.g. MFRC522 family via [periph.io](https://periph.io/)) | tag reading when `rfid-enabled: true` |
 
-# Helpful links
+Optional:
 
-## rpi audio
-https://www.raspberrypi-spy.co.uk/2019/06/using-a-usb-audio-device-with-the-raspberry-pi/
+- Docker — fallback/containerized `yt-dlp` (see `Dockerfile` and `force_docker` in config)
+- OpenSSL — self-signed TLS certs for HTTPS / Android NFC
+- `localtunnel` CLI — if `localtunnel.enabled` is true
 
-## systemd
-https://www.dexterindustries.com/howto/run-a-program-on-your-raspberry-pi-at-startup/#systemd
+## Quick start (local)
 
-## Icon Library
-https://fonts.google.com/icons
+```bash
+# Install FFmpeg (macOS example)
+brew install ffmpeg
 
+# Config is gitignored; start from the Pi example or create your own
+cp config/rpi_config.yml config/config.yml
+# Edit host, https, rfid-enabled, paths, etc.
 
-### systemd logs
-`journalctl -e -u player.service`
+go run .
+# or
+make build && ./pplayer
+```
 
-### Restart service?
-`sudo systemctl restart player.service`
+The server listens on the address in `config/config.yml` (default `:8000`). With `https: true`, place `localhost.crt` and `localhost.key` in the working directory.
 
+## Configuration
 
+Runtime config: `config/config.yml` (not committed). Example for a Pi: [`config/rpi_config.yml`](config/rpi_config.yml).
 
+| Key | Description |
+| --- | --- |
+| `host` | Listen address (e.g. `:8000`) |
+| `https` | Serve TLS with `localhost.crt` / `localhost.key` |
+| `rfid-enabled` | Enable hardware RFID polling (forced off on macOS) |
+| `downloader` | Downloader implementation (e.g. `youtube-dl`) |
+| `force_docker` / `docker_image` | Run yt-dlp in Docker |
+| `player.song_root` / `player.thumb_root` | On-disk media and thumbnail dirs |
+| `player.volume` / `player.loop` | Playback defaults |
+| `rfid.*` | Cooldown, poll interval, SPI pins |
+| `startup.file` / `startup.play` | Optional boot sound |
+| `log.level` / `log.format` | Logging |
+| `localtunnel` | Optional tunnel subdomain / enable flag |
+| `allow_override` / `restart` / `beep` | Player behavior |
 
+Environment variables used by the sample systemd unit (HTTP basic auth credentials in the unit file) should be set for your deployment; do not commit real passwords.
 
+## HTTPS (optional, recommended for Android NFC)
 
-## Update YTDL
-`go get -u all`
+Android’s Web NFC APIs generally require a secure context. A self-signed cert is fine for a home Pi if you accept the browser warning.
 
+```bash
+openssl req -new -newkey rsa:2048 -nodes -keyout localhost.key -out localhost.csr
+openssl x509 -req -days 365 -in localhost.csr -signkey localhost.key -out localhost.crt
+```
 
+Keep `localhost.crt` and `localhost.key` next to the binary (they are gitignored). Set `https: true` in config.
+
+Reference: [Secure HTTPS servers in Go](https://medium.com/rungo/secure-https-servers-in-go-a783008b36da).
+
+## Raspberry Pi setup
+
+### 1. OS and packages
+
+1. Flash Raspberry Pi OS (headless is fine).
+2. Install FFmpeg and a downloader:
+
+```bash
+sudo apt update
+sudo apt install -y ffmpeg
+# yt-dlp via pip or your preferred package source
+```
+
+3. Enable SPI if using an RFID reader (`raspi-config` → Interface Options → SPI).
+
+### 2. Deploy with Make
+
+Defaults in the Makefile:
+
+- Host: `pi@pimusic.local`
+- Remote dir: `/home/pi/go/src/github.com/jaredwarren/rpi_music`
+- Binary / service name: `pplayer`
+
+Adjust `PI_HOST` / `PI_DIR` if needed, then:
+
+```bash
+make pi-deploy          # cross-compile (ARMv6), rsync, ensure service, restart
+make pi-logs            # journalctl -f
+make pi-status
+make pi-ssh
+```
+
+Useful one-offs:
+
+```bash
+make pi-build           # GOOS=linux GOARCH=arm GOARM=6
+make pi-push            # binary + templates/static/sounds/certs
+make pi-install-service # install player.service as pplayer.service
+make pi-install-docker
+make pi-build-docker-image
+```
+
+### 3. systemd (manual)
+
+Service definition: [`player.service`](player.service). The Makefile installs it as `pplayer.service` under `/etc/systemd/system/`.
+
+```bash
+sudo systemctl enable pplayer
+sudo systemctl start pplayer
+sudo systemctl restart pplayer
+sudo journalctl -u pplayer -f
+```
+
+Edit `WorkingDirectory`, `ExecStart`, and any credentials to match the Pi paths.
+
+## Development
+
+```bash
+make tools              # gofumpt, govulncheck, golangci-lint
+make test               # go test ./...
+make test-race
+make fmt
+make lint
+make vulncheck
+make check              # fmt + lint + race tests
+```
+
+CI runs via GitHub Actions (see `.github/workflows/`).
+
+Update module dependencies:
+
+```bash
+go get -u ./...
+go mod tidy
+```
+
+## Project layout
+
+| Path | Role |
+| --- | --- |
+| `main.go` | Wiring: config, player, DB, RFID loop, HTTP |
+| `server/` | Routes, UI handlers, SSE |
+| `player/` | ffplay lifecycle |
+| `rfid/` | Tag reader |
+| `db/` | BoltDB |
+| `downloader/` | Media fetch |
+| `config/` | YAML load/save |
+| `templates/`, `static/`, `public/` | Web UI assets |
+| `sounds/` | Startup / feedback audio |
+| `Dockerfile` | Minimal `yt-dlp` + ffmpeg image |
+
+## Operations notes
+
+- **Database:** `my.db` (BoltDB) is created in the working directory and is gitignored when named like other local data patterns—back up production DBs separately.
+- **Media dirs:** `song_files/` and `thumb_files/` hold downloads; configure roots under `player` in YAML.
+- **USB audio:** If you use a USB DAC/speaker, see [Using a USB audio device with the Raspberry Pi](https://www.raspberrypi-spy.co.uk/2019/06/using-a-usb-audio-device-with-the-raspberry-pi/).
+- **systemd at boot:** [Dexter guide](https://www.dexterindustries.com/howto/run-a-program-on-your-raspberry-pi-at-startup/#systemd) is a solid general reference.
+
+## Related docs
+
+- [TODO.md](TODO.md) — backlog and future ideas
+- [REFACTORING.md](REFACTORING.md) — architecture notes and completed refactor history
