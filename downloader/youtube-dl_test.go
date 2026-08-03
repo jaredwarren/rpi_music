@@ -79,7 +79,7 @@ func TestGetVideoFilename_VerboseLogging(t *testing.T) {
 	tmpDir := t.TempDir()
 	scriptPath := filepath.Join(tmpDir, "fake-ytdl")
 	scriptContent := "#!/bin/sh\necho \"standard error output\" >&2\nexit 1\n"
-	err := os.WriteFile(scriptPath, []byte(scriptContent), 0755)
+	err := os.WriteFile(scriptPath, []byte(scriptContent), 0o755)
 	require.NoError(t, err)
 
 	handler := &recordHandler{}
